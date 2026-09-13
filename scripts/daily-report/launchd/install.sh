@@ -11,7 +11,7 @@ mkdir -p "$DEST" "$HOME/.local/log/daily-report"
 # 정본(리포) → 실행본 동기화를 먼저. 안 하면 launchd 가 낡은 코드를 가리킨다.
 bash "$PLUGIN_ROOT/scripts/daily-report/sync.sh"
 
-for label in com.daily-report.daily-poll com.daily-report.daily-brief; do
+for label in com.daily-report.daily-poll com.daily-report.daily-brief com.daily-report.weekly-review; do
   sed -e "s|PLUGIN_ROOT/scripts/daily-report|$RUNTIME|g" -e "s|PLUGIN_ROOT|$PLUGIN_ROOT|g" -e "s|HOME_DIR|$HOME|g" \
       "$SRC/$label.plist" > "$DEST/$label.plist"
   launchctl unload "$DEST/$label.plist" 2>/dev/null || true

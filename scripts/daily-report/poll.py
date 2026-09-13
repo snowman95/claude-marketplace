@@ -149,7 +149,8 @@ def run(cfg, token, now, dry_run=False):
         _finish(state_path, data, now, errors, dry_run, alarm)
         _notify_decisions(notifier, data, answered, now, dry_run)
         _notify_heartbeat(alarm, pending, _poll_note(len(old_tickets), 0, errors), dry_run)
-        _report(now, len(old_tickets), 0, [], [], dry_run, errors, misses, answered)
+        _report(now, len(old_tickets), 0, [], [], dry_run, errors, misses, answered,
+                measured=False)
         _apply_decisions(cfg, answered, now, dry_run)
         return 0
 
@@ -986,9 +987,18 @@ def _write_atomic(path, text):
         raise
 
 
-def _report(now, active_n, parked_n, events, no_md, dry_run, errors, misses=(), answered=()):
+def _report(now, active_n, parked_n, events, no_md, dry_run, errors,
+            misses=(), answered=(), measured=True):
+    """measured=False 면 Jira 조회가 실패한 것이다.
+
+    실패 경로가 `활성 6 · parked 0` 처럼 찍으면 측정값과 구분되지 않는다.
+    2026-09-14 에 실제로 parked 0 을 보고 "배포 대기가 전부 사라졌나" 를 확인하느라 시간을 썼다.
+    """
     tag = "[dry-run] " if dry_run else ""
-    print(f"{tag}[{now:%Y-%m-%d %H:%M}] 활성 {active_n} · parked {parked_n} · 이벤트 {len(events)}")
+    if not measured:
+        print(f"{tag}[{now:%Y-%m-%d %H:%M}] Jira 조회 실패 — 상태 유지 (직전 활성 {active_n})")
+    else:
+        print(f"{tag}[{now:%Y-%m-%d %H:%M}] 활성 {active_n} · parked {parked_n} · 이벤트 {len(events)}")
     width = max((len(e.ticket) for e in events), default=0)
     for event in events:
         mark = "⚠️ " if event.attention else ""
@@ -1072,7 +1082,7 @@ def _heartbeat(cfg, data, now):
 def _poll_note(active_n, parked_n, errors):
     """알림에 붙일 폴링 상태 한 줄. 폴링이 살아 있다는 사실이 곧 근거다."""
     if errors:
-        return f"마지막 폴링은 실패 ({_oneline(errors[0])})."
+        return f"마지막 폴링은 실패 ({_oneline(errors[0])}) — 아래 숫자는 직전 상태다."
     return f"마지막 폴링은 정상 (활성 {active_n} · parked {parked_n})."
 
 

@@ -1118,3 +1118,32 @@ def test_unconfigured_notify_falls_back_to_the_local_notifier(rig):
 
     assert len(rig.notifications) == 1
     assert rig.notifications[0][0] == "osascript"
+
+
+def _dt():
+    from datetime import datetime, timedelta, timezone
+    return datetime(2026, 9, 14, 8, 20, tzinfo=timezone(timedelta(hours=9)))
+
+
+# --- 실패 경로 출력 (2026-09-14) -------------------------------------------
+
+
+def test_failed_jira_report_does_not_look_like_a_measurement(capsys):
+    """`활성 6 · parked 0` 형식은 측정값과 구분되지 않는다."""
+    poll._report(_dt(), 6, 0, [], [], False, ["URLError"], measured=False)
+    out = capsys.readouterr().out
+    assert "Jira 조회 실패" in out
+    assert "parked 0" not in out
+    assert "직전 활성 6" in out
+
+
+def test_successful_report_still_shows_both_counts(capsys):
+    poll._report(_dt(), 5, 36, [], [], False, [])
+    out = capsys.readouterr().out
+    assert "활성 5 · parked 36" in out
+    assert "실패" not in out
+
+
+def test_poll_note_marks_stale_numbers_on_failure():
+    note = poll._poll_note(6, 0, ["URLError"])
+    assert "직전 상태" in note

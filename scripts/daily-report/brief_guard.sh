@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# 브리핑 실행 가드 — 10분마다 불려도 안전하다.
+#
+# 왜 필요한가:
+#   이 맥은 24시간 서버가 아니다. 08:03 에 자고 있거나 꺼져 있으면 그 기회를 놓친다.
+#   그래서 창(window) 안에서 10분마다 시도하고, 이미 나왔으면 즉시 빠진다.
+#   브리핑 1회가 30분 가까이 걸리므로 겹쳐 뜨는 것도 막아야 한다.
+#
+# 종료코드는 항상 0 이다 — launchd 가 재시도 폭주를 하지 않게.
+set -uo pipefail
+
+MODE="${1:-brief}"                     # brief | weekly
+RUNTIME="$HOME/.local/share/daily-report"
+LOG="$HOME/.local/log/daily-report"
+mkdir -p "$LOG"
+
+say() { echo "[$(date '+%H:%M:%S')] $*"; }
+
+# python3 를 PATH 에 맡기지 않는다. launchd 기본 PATH 는 /usr/bin/python3(3.9)를 준다.
+# 3.9 에는 tomllib 이 없어 설정 파싱이 실패하고, 2026-09-12·13 주간 회고가 그렇게 조용히 죽었다.
+PYBIN=""
+for c in /Library/Frameworks/Python.framework/Versions/3.13/bin/python3 \
+         /opt/homebrew/bin/python3 /usr/local/bin/python3 "$(command -v python3 || true)"; do
+  [ -x "$c" ] || continue
+  "$c" -c 'import tomllib' 2>/dev/null && { PYBIN="$c"; break; }
+done
+
+# 치명적 실패는 조용히 넘기지 않는다 — Slack 으로 알린다.
+fatal() {
+  say "$1"
+  local env_file="$HOME/.config/atlassian/daily-track.env"
+  if [ -f "$env_file" ] && [ -n "${PYBIN:-}" ]; then
+    ( set -a; . "$env_file"; set +a
+      "$PYBIN" - "$1" <<'PYX' 2>/dev/null || true
+import json, os, sys, urllib.request
+tok = os.environ.get("SLACK_BOT_TOKEN"); tgt = os.environ.get("SLACK_TARGET")
+if tok and tgt:
+    body = json.dumps({"channel": tgt, "text": f"🔴 daily-report 가드 중단 — {sys.argv[1]}"}).encode()
+    r = urllib.request.Request("https://slack.com/api/chat.postMessage", data=body,
+        headers={"Authorization": f"Bearer {tok}", "Content-type": "application/json; charset=utf-8"})
+    urllib.request.urlopen(r, timeout=15)
+PYX
+    ) || true
+  fi
+  exit 0
+}
+[ -z "$PYBIN" ] && { say "tomllib 있는 python3 없음 — 중단"; exit 0; }
+
+cfg() {  # cfg <table> <key> <default>
+  "$PYBIN" - "$1" "$2" "$3" <<'PY'
+import sys, tomllib, pathlib, os
+p = pathlib.Path(os.environ.get("DAILY_REPORT_CONFIG", "~/.config/atlassian/daily-report.toml")).expanduser()
+try: raw = tomllib.loads(p.read_text())
+except Exception: raw = {}
+print(str((raw.get(sys.argv[1]) or {}).get(sys.argv[2], sys.argv[3])))
+PY
+}
+
+VAULT="$(cfg '' vault '' 2>/dev/null)"
+[ -z "$VAULT" ] && VAULT="$("$PYBIN" -c "
+import tomllib,pathlib
+p=pathlib.Path('~/.config/atlassian/daily-report.toml').expanduser()
+print(tomllib.loads(p.read_text()).get('vault',''))" 2>/dev/null)"
+VAULT="${VAULT/#\~/$HOME}"
+[ -z "$VAULT" ] && fatal "vault 설정을 읽지 못함 (config 파싱 실패)"
+
+FROM="$(cfg brief retry_from 08:03)"
+UNTIL="$(cfg brief retry_until 12:00)"
+LOCK_MIN="$(cfg brief lock_minutes 45)"
+
+TODAY="$(date +%Y-%m-%d)"
+NOW="$(date +%H:%M)"
+DOW="$(date +%u)"                      # 1=월 … 7=일
+
+if [ "$MODE" = "weekly" ]; then
+  WEEK="$(date +%G-W%V)"
+  TARGET="$VAULT/weekly/$WEEK.md"
+  [ "$DOW" -lt 6 ] && { say "평일 — weekly 건너뜀"; exit 0; }
+  SKILL="/weekly-review"
+else
+  TARGET="$VAULT/daily/$TODAY.md"
+  [ "$DOW" -ge 6 ] && { say "주말 — brief 건너뜀"; exit 0; }
+  SKILL="/daily-brief"
+fi
+
+# 1. 이미 있으면 끝
+[ -s "$TARGET" ] && { say "이미 있음: $(basename "$TARGET") — 종료"; exit 0; }
+
+# 2. 창 밖이면 끝
+[[ "$NOW" < "$FROM" || "$NOW" > "$UNTIL" ]] && { say "창 밖 ($NOW, 창 $FROM~$UNTIL) — 종료"; exit 0; }
+
+# 3. 겹침 방지
+LOCKFILE="$LOG/$MODE.lock"
+if [ -f "$LOCKFILE" ]; then
+  PID="$(head -1 "$LOCKFILE" 2>/dev/null)"
+  AGE=$(( ($(date +%s) - $(stat -f %m "$LOCKFILE" 2>/dev/null || echo 0)) / 60 ))
+  if [ "$AGE" -lt "$LOCK_MIN" ] && kill -0 "$PID" 2>/dev/null; then
+    say "실행 중 (pid $PID, ${AGE}분) — 종료"; exit 0
+  fi
+  say "낡은 락 제거 (${AGE}분)"; rm -f "$LOCKFILE"
+fi
+echo $$ > "$LOCKFILE"
+trap 'rm -f "$LOCKFILE"' EXIT
+
+# 4. 실행 — caffeinate 로 도중 절전을 막는다 (09-11 에 08:33 절전으로 끊겼다)
+CLAUDE="$(command -v claude || echo "$HOME/.local/bin/claude")"
+[ -x "$CLAUDE" ] || { say "claude 없음: $CLAUDE"; exit 0; }
+
+ALLOW="Read,Glob,Grep,Write,Edit"
+for ROOT in "$RUNTIME" "~/.local/share/daily-report"; do
+  ALLOW="$ALLOW,Bash(python3 $ROOT/poll.py*),Bash(python3 $ROOT/send_brief.py*),Bash(bash $ROOT/collect.sh*)"
+done
+ALLOW="$ALLOW,Bash(curl -sS*),Bash(gh pr list*),Bash(gh pr view*),Bash(gh api*)"
+ALLOW="$ALLOW,mcp__atlassian__getJiraIssue,mcp__atlassian__searchJiraIssuesUsingJql"
+ALLOW="$ALLOW,mcp__atlassian__getConfluencePage,mcp__atlassian__getAccessibleAtlassianResources"
+ALLOW="$ALLOW,mcp__atlassian__getJiraIssueRemoteIssueLinks,mcp__atlassian__search"
+DENY="Bash(git push*),Bash(git reset*),Bash(git commit*),Bash(git rebase*)"
+DENY="$DENY,Bash(gh pr merge*),Bash(gh pr create*),Bash(gh pr close*),Bash(gh release*)"
+DENY="$DENY,Bash(rm*),Bash(sudo*),Bash(npm*),Bash(npx*)"
+DENY="$DENY,Bash(curl -X*),Bash(curl --request*),Bash(curl -d*),Bash(curl --data*)"
+
+say "시작: $SKILL"
+caffeinate -i "$CLAUDE" -p "$SKILL" --allowedTools "$ALLOW" --disallowedTools "$DENY"
+RC=$?
+say "종료 rc=$RC · 파일 $([ -s "$TARGET" ] && echo 생성됨 || echo 없음)"
+exit 0

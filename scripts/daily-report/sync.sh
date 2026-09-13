@@ -17,8 +17,8 @@ mkdir -p "$DEST"
 
 # 가드 1 — 실행본에만 있는 .py 가 있으면 멈춘다. 지우면 소실이다.
 ORPHANS=$(comm -13 \
-  <(cd "$SRC" && find . -name '*.py' -not -path './__pycache__/*' -not -path './.pytest_cache/*' | sort) \
-  <(cd "$DEST" && find . -name '*.py' -not -path './__pycache__/*' -not -path './.pytest_cache/*' | sort) || true)
+  <(cd "$SRC" && find . \( -name '*.py' -o -name '*.sh' \) -not -name '_*' -not -name 'sync.sh' -not -path './__pycache__/*' -not -path './.pytest_cache/*' -not -path './launchd/*' | sort) \
+  <(cd "$DEST" && find . \( -name '*.py' -o -name '*.sh' \) -not -name '_*' -not -name 'sync.sh' -not -path './__pycache__/*' -not -path './.pytest_cache/*' -not -path './launchd/*' | sort) || true)
 if [ -n "$ORPHANS" ] && [ "$FORCE" != "--force" ]; then
   echo "❌ 중단: 실행본에만 있는 파일이 있다. 정본(리포)이 낡았다는 뜻이다." >&2
   echo "$ORPHANS" | sed 's/^/   /' >&2
