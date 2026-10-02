@@ -17,7 +17,7 @@
 import json
 import re
 from dataclasses import dataclass
-from datetime import date as date_cls, time
+from datetime import date as date_cls, time, timedelta
 from pathlib import Path
 
 # 브리핑은 세 가지로 다르게 깨진다. "파일이 있다"만 보면 뒤의 둘을 정상으로 센다.
@@ -95,16 +95,21 @@ def check(vault, now, cfg, state=None) -> list[Miss]:
             if miss is not None:
                 misses.append(miss)
 
+    # 회고 요일부터는 이번 주, 그 전(월~금)에는 **지난 주** 파일을 본다.
+    # 이번 주 칸만 보면 회고 요일이 지나는 순간 검사가 꺼진다 — W37 부재를
+    # 그래서 아무도 못 잡았다.
     if today.weekday() >= _weekly_day(cfg, settings):
         week = _week(today)
-        if not _exists(vault / WEEKLY_DIR / f"{week}.md"):
-            misses.append(
-                Miss(
-                    KIND_WEEKLY,
-                    today.isoformat(),
-                    f"주간 리포트가 없다 — {WEEKLY_DIR}/{week}.md",
-                )
+    else:
+        week = _week(today - timedelta(days=7))
+    if not _exists(vault / WEEKLY_DIR / f"{week}.md"):
+        misses.append(
+            Miss(
+                KIND_WEEKLY,
+                today.isoformat(),
+                f"주간 리포트가 없다 — {WEEKLY_DIR}/{week}.md",
             )
+        )
 
     return misses
 

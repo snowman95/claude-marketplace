@@ -48,6 +48,7 @@ class Config:
     heartbeat: dict = field(default_factory=dict)
     weekly: dict = field(default_factory=dict)
     decisions: dict = field(default_factory=dict)
+    review: dict = field(default_factory=dict)
 
     @property
     def daily_dir(self) -> Path:
@@ -112,6 +113,7 @@ def load_config(path: Path | None = None) -> Config:
         heartbeat=dict(raw.get("heartbeat") or {}),
         weekly=dict(raw.get("weekly") or {}),
         decisions=dict(raw.get("decisions") or {}),
+        review=dict(raw.get("review") or {}),
     )
 
 

@@ -369,3 +369,24 @@ def test_weekly_defaults_to_empty(tmp_path):
         encoding="utf-8",
     )
     assert cfgmod.load_config(path).weekly == {}
+
+
+def test_review_table_is_passed_through(tmp_path):
+    path = tmp_path / "c.toml"
+    path.write_text(
+        'vault = "/tmp/v"\nsite = "s"\nemail = "e"\n'
+        'parked_statuses = []\nqa_projects = []\nqa_lookback_days = 7\nrepos = []\n'
+        '[review]\nlead_days = 14\ninclude_approved = false\n',
+        encoding="utf-8",
+    )
+    assert cfgmod.load_config(path).review == {"lead_days": 14, "include_approved": False}
+
+
+def test_review_defaults_to_empty(tmp_path):
+    path = tmp_path / "c.toml"
+    path.write_text(
+        'vault = "/tmp/v"\nsite = "s"\nemail = "e"\n'
+        'parked_statuses = []\nqa_projects = []\nqa_lookback_days = 7\nrepos = []\n',
+        encoding="utf-8",
+    )
+    assert cfgmod.load_config(path).review == {}

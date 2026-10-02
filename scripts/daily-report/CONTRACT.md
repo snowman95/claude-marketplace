@@ -257,6 +257,46 @@ QA 가 오늘 시작하면 W10 이고, 어제 시작했으면 W3 다. W1 이 뜬
 한도(50만)를 넘어 **목록 전체가 실패한다**(실측). 두 필드는 `reviewDecision` 이
 `CHANGES_REQUESTED` 인 PR 에만 `gh pr view` 로 따로 묻는다.
 
+### reviews.py
+리뷰 TODO — QA 를 앞둔 버전의 `release/{버전}` 으로 열린 **타인 PR 중 내 리뷰가 없는 것**.
+**감시 규칙이 아니다** — 놓친 것이 아니라 할 일이므로 등급·접힘·seen 이 없고, 매 폴링마다
+전체를 다시 계산해 `_state.json["review_todo"]` 를 **통째로 교체**한다. 브리핑은 그 키만 읽는다.
+
+```python
+@dataclass(frozen=True)
+class ReviewPR:
+    repo: str; number: int; title: str; author: str; base: str; branch: str
+    created: date; review: str; requested: bool; url: str; project: str = ""; version: str = ""
+    subject -> "owner/name#123";  approved -> review == "APPROVED"
+
+def review_targets(releases, today, cfg) -> list[tuple[str, str, str]]
+    # (project, version, "release/{version}"). 조건: qa_start 있음 · qa_start - lead_days <= today
+    # · not released · (prod_deploy 없음 or today <= prod_deploy). lead_days = cfg.review["lead_days"] (기본 7).
+def list_review_todo(slugs, targets, today, include_approved=True) -> list[ReviewPR]
+    # slug × target 마다 gh pr list --base {base} --state open --limit 100
+    #   --search "-author:@me -reviewed-by:@me draft:false" --json number,title,author,...,reviewRequests,url
+    # 어떤 실패도 빈 리스트 + stderr 한 줄. 정렬: 승인 0 먼저 → created 오름차순 → repo/number.
+def include_approved(cfg) -> bool         # cfg.review["include_approved"] (기본 True)
+def to_state(prs, today) -> dict          # 아래 스키마
+def summary_lines(prs, today) -> list[str]  # poll stdout. 0건이면 [].
+```
+
+`-reviewed-by:@me` 는 내가 **코멘트만 남긴 PR 도 뺀다.** 받아들인 트레이드오프다.
+`--json` 에 `commits`·`reviews` 를 넣지 마라 (github.py 의 GraphQL 한도와 같은 이유).
+
+`_state.json["review_todo"]`:
+```json
+{"date": "2026-09-22",
+ "items": [{"repo": "owner/name", "number": 3765, "title": "...", "author": "epark_wev",
+            "base": "release/3.3.0", "branch": "fix/CWEB-1600", "created": "2026-09-16",
+            "review": "", "requested": true, "url": "https://github.com/.../pull/3765",
+            "project": "shop", "version": "3.3.0"}],
+ "error": "RuntimeError: ..."}
+```
+`error` 는 계산이 실패한 폴링에만 있고 그때 `items` 는 `[]` 다. 대상 버전이나 `repos` 가 없어
+gh 를 부르지 않은 날도 키는 쓴다 — 브리핑이 "조회 안 함" 과 "0건" 을 구분해야 한다.
+`poll._review_todo()` 는 `_watch` 와 별도 try 이고 `consecutive_errors` 를 올리지 않는다.
+
 ### heartbeat.py
 자기감시. `brief_missing` / `brief_partial` / `brief_unsent` 3단계.
 **살아 있는 쪽(폴링)이 죽은 쪽(브리핑)을 감시한다** — 폴링은 Atlassian 토큰만 쓰므로 클로드 인증과 무관하게 돈다.

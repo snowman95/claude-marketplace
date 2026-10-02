@@ -64,12 +64,14 @@ date: 2026-09-04
 def test_parse_reads_answer_and_blank(tmp_path):
     items = dec.parse(write(tmp_path, BODY))
 
-    assert [d.id for d in items] == ["2026-09-04#1", "2026-09-04#2"]
-    assert [d.index for d in items] == [1, 2]
-    assert [d.date for d in items] == [TODAY, TODAY]
-    assert [d.ticket for d in items] == ["CWEB-1547", "CWEB-1550"]
+    # `### 문의` 항목도 읽되 번호는 `### 결정` 뒤에 이어 붙는다 (#3).
+    assert [d.id for d in items] == ["2026-09-04#1", "2026-09-04#2", "2026-09-04#3"]
+    assert [d.index for d in items] == [1, 2, 3]
+    assert [d.date for d in items] == [TODAY, TODAY, TODAY]
+    assert [d.ticket for d in items] == ["CWEB-1547", "CWEB-1550", "CWEB-1547"]
     assert items[0].answer == "추천대로 간다"
     assert items[1].answer == ""
+    assert items[2].answer == ""
 
 
 def test_parse_drops_markdown_emphasis_from_the_title(tmp_path):
@@ -83,7 +85,7 @@ def test_answered_and_pending_split_the_list(tmp_path):
     items = dec.parse(write(tmp_path, BODY))
 
     assert [d.index for d in dec.answered(items)] == [1]
-    assert [d.index for d in dec.pending(items)] == [2]
+    assert [d.index for d in dec.pending(items)] == [2, 3]
 
 
 def test_parse_joins_a_multiline_answer(tmp_path):
@@ -516,7 +518,14 @@ def test_spawn_is_detached_and_logged(rig, spawns):
     assert rig.run() == 0
 
     call = spawns.calls[0]
-    assert call["argv"] == [str(rig.claude), "-p", f"/decision-apply --date {TODAY}"]
+    assert call["argv"] == [
+        str(rig.claude),
+        "-p",
+        f"/decision-apply --date {TODAY}",
+        # 비대화 세션은 기본 읽기 전용이라 Write/Edit 를 명시해야 한다
+        "--allowedTools",
+        "Read,Glob,Grep,Write,Edit",
+    ]
     assert call["kwargs"]["start_new_session"] is True
     assert call["kwargs"]["stdin"] is not None      # /dev/null. 입력을 기다리지 않는다
     assert call["kwargs"]["stdout"] is not None     # 로그로 리다이렉트

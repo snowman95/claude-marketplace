@@ -52,6 +52,7 @@ python3 ~/.local/share/daily-report/poll.py
 | 어제 daily | `{vault}/daily/{어제}.md` (없으면 생략) |
 | 이벤트 큐 | `{vault}/daily/_pending.jsonl` |
 | 현재 상태 | `{vault}/daily/_state.json` (`tickets`·`watch`·`decisions`) |
+| 리뷰 TODO | `{vault}/daily/_state.json` 의 `review_todo` (`items` 만 읽는다. `gh` 를 다시 부르지 마라) |
 | 릴리즈 일정 | `{vault}/daily/releases.md` (읽기 전용) |
 | 커밋 | config `repos` 각각 `git log --author=<email> --since='<어제> 08:00' --format='%h %s'` |
 
@@ -84,6 +85,7 @@ generated_at: <ISO8601 KST>
 active: <n>
 blocked: <n>
 decisions_open: <n>
+review_todo: <n>
 watch_red: <n>
 watch_yellow: <n>
 ---
@@ -94,6 +96,7 @@ watch_yellow: <n>
 ### 결정
 ### 문의
 ### 승인·배포
+### 리뷰
 
 ## 놓친 것
 ### 🔴

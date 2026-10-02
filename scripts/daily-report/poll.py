@@ -29,6 +29,7 @@ import github as github_mod
 import heartbeat as heartbeat_mod
 import notify as notify_mod
 import releases as releases_mod
+import reviews as reviews_mod
 import state as state_mod
 import vault as vault_mod
 import watch as watch_mod
@@ -53,6 +54,7 @@ ERROR_THRESHOLD = 3
 NOTIFY_TITLE = "daily-report"
 SLACK_KEY = "slack"
 WATCH_KEY = "watch"
+REVIEW_KEY = "review_todo"
 NOTIFIED_KEY = "notified_error_at"
 ERROR_HEADLINE = "🔴 daily-report 폴링 {n}회 연속 실패"
 WEEKEND_LINE = "주말 — 이벤트 알림 억제"
@@ -201,6 +203,7 @@ def run(cfg, token, now, dry_run=False):
     data["tickets"] = {**old_tickets, **tickets}
     data["qa_candidates"] = {**(data.get("qa_candidates") or {}), **qa_added}
     fresh, folded = _watch(cfg, data, tickets, parked, index, now)
+    todo = _review_todo(cfg, data, now)
     misses, pending = _heartbeat(cfg, data, now)
     answered = _decisions_scan(cfg, data, now)
     _append_decisions(cfg.daily_dir / PENDING_NAME, answered, now, dry_run)
@@ -212,6 +215,7 @@ def run(cfg, token, now, dry_run=False):
     no_md = [key for key in keys if not mds[key]]
     _report(now, len(active), len(parked), events, no_md, dry_run, errors, misses, answered)
     _report_watch(fresh, folded)
+    _report_review(todo, now)
     # 상태를 저장한 뒤에 띄운다 — 스킬이 먼저 읽어도 최신 `decisions` 를 본다.
     _apply_decisions(cfg, answered, now, dry_run)
     return 0
@@ -684,7 +688,14 @@ def _spawn_apply(binary, lock, cwd, now):
         print("  락을 쓰지 못해 자동 처리를 건너뛴다", file=sys.stderr)
         return False  # 락 없이 띄우면 다음 폴링과 겹친다
 
-    argv = [str(binary), "-p", APPLY_PROMPT.format(date=f"{now:%Y-%m-%d}")]
+    argv = [
+        str(binary),
+        "-p",
+        APPLY_PROMPT.format(date=f"{now:%Y-%m-%d}"),
+        # 비대화 세션은 기본값이 읽기 전용이라 Write/Edit 가 거부된다 (apply.log 「파일 쓰기 권한 거부」)
+        "--allowedTools",
+        "Read,Glob,Grep,Write,Edit",
+    ]
     log = None
     try:
         log = _apply_log()
@@ -891,6 +902,41 @@ def _parked_entries(issues, index):
             "parked": True,
         }
     return entries
+
+
+def _review_todo(cfg, data, now):
+    """리뷰 TODO 계산 → `_state.json["review_todo"]` 통째로 교체. PR 리스트를 돌려준다.
+
+    감시가 아니라 할 일 목록이므로 seen·접힘 없이 매번 전체를 다시 쓴다. 실패해도
+    **키는 반드시 쓴다** — 브리핑이 "조회를 안 한 것"과 "조회했는데 0건"을 구분해야
+    `- 없음` 과 `⚠️ 조회 실패` 를 가를 수 있다. `_watch` 와 같은 이유로
+    `consecutive_errors` 는 올리지 않는다.
+
+    릴리즈 표는 `_watch` 와 따로 읽는다. 표 하나를 나눠 쓰려고 `_watch` 의 try 를
+    열면 감시 실패가 여기로 번진다 — 파일 한 번 더 읽는 쪽이 싸다.
+    """
+    today = now.date()
+    try:
+        table = releases_mod.load_releases(cfg.daily_dir / releases_mod.RELEASES_NAME)
+        targets = reviews_mod.review_targets(table.values(), today, cfg)
+        slugs = _repo_slugs(cfg) if targets else []
+        prs = []
+        if targets and slugs:
+            prs = reviews_mod.list_review_todo(
+                slugs, targets, today, include_approved=reviews_mod.include_approved(cfg)
+            )
+        data[REVIEW_KEY] = reviews_mod.to_state(prs, today)
+        return prs
+    except Exception as exc:
+        safe = _safe(exc)
+        print(f"  리뷰 TODO 계산 실패: {safe}", file=sys.stderr)
+        data[REVIEW_KEY] = {"date": today.isoformat(), "items": [], "error": safe}
+        return []
+
+
+def _report_review(prs, now):
+    for line in reviews_mod.summary_lines(prs, now.date()):
+        print(line)
 
 
 def _report_watch(fresh, folded):

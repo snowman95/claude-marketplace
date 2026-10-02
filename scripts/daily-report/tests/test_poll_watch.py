@@ -14,6 +14,7 @@ import pytest
 
 import poll
 from github import PullRequest
+from reviews import ReviewPR
 
 FRIDAY = "2026-09-04"
 SATURDAY = "2026-09-05"
@@ -637,3 +638,185 @@ def test_an_abandoned_pr_never_shows_up(rig, capsys):
 
     assert "W9" not in capsys.readouterr().out
     assert rig.state()["watch"] == {}
+
+
+# ---------------------------------------------------------------------------
+# 리뷰 TODO 배선
+# ---------------------------------------------------------------------------
+
+REVIEW_RELEASES = """\
+| 프로젝트 | 버전 | QA 시작 | prod 배포 | 비고 |
+|---|---|---|---|---|
+| shop | 3.3.0 | 2026-09-07 | 2026-10-07 | 개발중 |
+"""
+
+
+def review_pr(number=3765, **over):
+    fields = {
+        "repo": "weverse/myproject",
+        "number": number,
+        "title": "fix(계좌환불): [CWEB-1600] 환불 폼 리팩토링",
+        "author": "epark_wev",
+        "base": "release/3.3.0",
+        "branch": "fix/CWEB-1600",
+        "created": date(2026, 8, 29),
+        "review": "",
+        "requested": True,
+        "url": f"https://github.com/weverse/myproject/pull/{number}",
+        "project": "shop",
+        "version": "3.3.0",
+    }
+    fields.update(over)
+    return ReviewPR(**fields)
+
+
+class FakeReviews:
+    def __init__(self):
+        self.calls = []
+        self.prs = []
+        self.error = None
+
+    def __call__(self, slugs, targets, today, include_approved=True):
+        self.calls.append({"slugs": list(slugs), "targets": list(targets),
+                           "today": today, "include_approved": include_approved})
+        if self.error is not None:
+            raise self.error
+        return list(self.prs)
+
+
+@pytest.fixture
+def fake_reviews(monkeypatch):
+    fake = FakeReviews()
+    monkeypatch.setattr(poll.reviews_mod, "list_review_todo", fake)
+    return fake
+
+
+def test_review_todo_key_is_written_even_when_nothing_qualifies(rig):
+    rig.jira.active = [issue("CWEB-1547")]
+    rig.run()
+    assert rig.state()["review_todo"] == {"date": FRIDAY, "items": []}
+
+
+def test_review_todo_skips_gh_without_targets(rig, fake_reviews):
+    rig.releases()  # shop 3.3.0 QA 09-14 → FRIDAY 기준 D-10, 창 밖
+    rig.with_repos("/repos/shop")
+    rig.github.remotes = {"/repos/shop": "weverse/myproject"}
+    rig.jira.active = [issue("CWEB-1547")]
+
+    rig.run()
+
+    assert fake_reviews.calls == []
+    assert rig.state()["review_todo"]["items"] == []
+
+
+def test_review_todo_skips_gh_without_repos(rig, fake_reviews):
+    rig.releases(REVIEW_RELEASES)
+    rig.jira.active = [issue("CWEB-1547")]
+
+    rig.run()
+
+    assert fake_reviews.calls == []
+    assert rig.state()["review_todo"] == {"date": FRIDAY, "items": []}
+
+
+def test_review_todo_reaches_the_state(rig, fake_reviews, capsys):
+    rig.releases(REVIEW_RELEASES)
+    rig.with_repos("/repos/shop")
+    rig.github.remotes = {"/repos/shop": "weverse/myproject"}
+    rig.jira.active = [issue("CWEB-1547")]
+    fake_reviews.prs = [review_pr(), review_pr(number=3761, review="APPROVED")]
+
+    assert rig.run() == 0
+
+    call = fake_reviews.calls[0]
+    assert call["slugs"] == ["weverse/myproject"]
+    assert call["targets"] == [("shop", "3.3.0", "release/3.3.0")]
+    assert call["today"] == date(2026, 9, 4)
+    assert call["include_approved"] is True
+
+    todo = rig.state()["review_todo"]
+    assert todo["date"] == FRIDAY
+    assert [item["number"] for item in todo["items"]] == [3765, 3761]
+    assert todo["items"][0]["created"] == "2026-08-29"
+    assert todo["items"][0]["project"] == "shop"
+
+    out = capsys.readouterr().out
+    assert "리뷰 대기: 2건 (승인 0: 1 · 타인 승인: 1)" in out
+    assert "[shop 3.3.0] #3765 epark_wev · 6일째 · 승인 0" in out
+
+
+def test_review_todo_passes_include_approved_from_config(rig, fake_reviews):
+    rig.releases(REVIEW_RELEASES)
+    rig.with_repos("/repos/shop")
+    rig.github.remotes = {"/repos/shop": "weverse/myproject"}
+    rig.jira.active = [issue("CWEB-1547")]
+    rig.config_lines += ["[review]", "include_approved = false"]
+
+    rig.run()
+
+    assert fake_reviews.calls[0]["include_approved"] is False
+
+
+def test_review_todo_lead_days_widens_the_window(rig, fake_reviews):
+    rig.releases()  # QA 09-14, D-10
+    rig.with_repos("/repos/shop")
+    rig.github.remotes = {"/repos/shop": "weverse/myproject"}
+    rig.jira.active = [issue("CWEB-1547")]
+    rig.config_lines += ["[review]", "lead_days = 14"]
+
+    rig.run()
+
+    assert fake_reviews.calls[0]["targets"] == [("shop", "3.3.0", "release/3.3.0")]
+
+
+def test_review_todo_failure_writes_an_error_and_keeps_polling(rig, fake_reviews, capsys):
+    rig.releases(REVIEW_RELEASES)
+    rig.with_repos("/repos/shop")
+    rig.github.remotes = {"/repos/shop": "weverse/myproject"}
+    rig.jira.active = [issue("CWEB-1547")]
+    fake_reviews.error = RuntimeError("gh 가 사라졌다")
+
+    assert rig.run() == 0
+
+    state = rig.state()
+    assert state["consecutive_errors"] == 0
+    assert set(state["tickets"]) == {"CWEB-1547"}
+    assert state["review_todo"]["date"] == FRIDAY
+    assert state["review_todo"]["items"] == []
+    assert "gh 가 사라졌다" in state["review_todo"]["error"]
+    assert "리뷰 TODO 계산 실패" in capsys.readouterr().err
+
+
+def test_review_todo_is_replaced_not_merged(rig, fake_reviews):
+    rig.releases(REVIEW_RELEASES)
+    rig.with_repos("/repos/shop")
+    rig.github.remotes = {"/repos/shop": "weverse/myproject"}
+    rig.jira.active = [issue("CWEB-1547")]
+    fake_reviews.prs = [review_pr()]
+    rig.run()
+    assert len(rig.state()["review_todo"]["items"]) == 1
+
+    fake_reviews.prs = []
+    rig.run()
+
+    assert rig.state()["review_todo"]["items"] == []
+    assert "error" not in rig.state()["review_todo"]
+
+
+def test_review_todo_dry_run_does_not_write(rig, fake_reviews, capsys):
+    rig.releases(REVIEW_RELEASES)
+    rig.with_repos("/repos/shop")
+    rig.github.remotes = {"/repos/shop": "weverse/myproject"}
+    rig.jira.active = [issue("CWEB-1547")]
+    fake_reviews.prs = [review_pr()]
+
+    assert rig.run(dry_run=True) == 0
+
+    assert "리뷰 대기: 1건" in capsys.readouterr().out
+    assert not rig.state_path.exists()
+
+
+def test_quiet_review_prints_nothing(rig, capsys):
+    rig.jira.active = [issue("CWEB-1547")]
+    rig.run()
+    assert "리뷰 대기" not in capsys.readouterr().out

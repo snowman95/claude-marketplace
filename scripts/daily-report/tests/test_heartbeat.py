@@ -21,6 +21,7 @@ THURSDAY = "2026-09-10"
 SATURDAY = "2026-09-12"
 SUNDAY = "2026-09-13"
 WEEK = "2026-W37"
+LAST_WEEK = "2026-W36"  # 회고 요일 전(월~금)에는 지난 주 리포트를 본다
 
 
 def at(day, hhmm):
@@ -32,6 +33,8 @@ def vault(tmp_path):
     root = tmp_path / "projects"
     (root / "daily").mkdir(parents=True)
     (root / "weekly").mkdir(parents=True)
+    # 월~금 검사는 지난 주 리포트를 본다. 기본 vault 는 그게 있는 '정상' 상태다.
+    weekly(root, LAST_WEEK)
     return root
 
 
@@ -323,10 +326,18 @@ def test_saturday_with_weekly_is_not_a_miss(vault):
     assert heartbeat.check(vault, at(SATURDAY, "10:00"), {}) == []
 
 
-def test_midweek_does_not_check_weekly(vault):
+def test_midweek_checks_last_weeks_report(vault):
+    """회고 요일 전에는 **지난 주** 파일을 본다 — 이번 주 칸만 보면 회고 요일이
+    지나는 순간 검사가 꺼진다 (W37 부재를 그래서 아무도 못 잡았다)."""
     brief(vault, WEDNESDAY)
 
     assert heartbeat.check(vault, at(WEDNESDAY, "18:00"), {}) == []
+
+    (vault / "weekly" / f"{LAST_WEEK}.md").unlink()
+    misses = heartbeat.check(vault, at(WEDNESDAY, "18:00"), {})
+
+    assert [m.kind for m in misses] == ["weekly"]
+    assert f"weekly/{LAST_WEEK}.md" in misses[0].text
 
 
 def test_weekly_day_comes_from_config(vault):
@@ -483,6 +494,7 @@ class Rig:
         self.daily.mkdir(parents=True)
         (self.vault / "weekly").mkdir(parents=True)
         (self.vault / "weekly" / f"{WEEK}.md").write_text("# w\n", encoding="utf-8")
+        (self.vault / "weekly" / f"{LAST_WEEK}.md").write_text("# w\n", encoding="utf-8")
         self.config = tmp_path / "config.toml"
         self.config.write_text(
             "\n".join(

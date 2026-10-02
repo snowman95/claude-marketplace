@@ -23,6 +23,12 @@ from pathlib import Path
 # `### 결정` 이 정본. `## 결정` 도 받되 `## 결정 사항 (Decision Log)` 같은
 # 다른 섹션까지 물지 않도록 제목이 정확히 `결정` 인 헤더만 본다.
 SECTION_RE = re.compile(r"^#{2,4}\s+결정\s*$")
+
+# 답은 `### 결정` 밖에서도 온다. 09-17 에 받은 답 5건이 전부 `### 문의`·
+# `### 승인·배포` 에 있었고 하나도 집계되지 않았다. 이 섹션들도 읽되,
+# **번호는 `### 결정` 뒤에 이어 붙인다** — 기존 `{날짜}#{번호}` 기록이
+# 흔들리면 과거 결정이 전부 새 답으로 되살아난다.
+EXTRA_SECTION_RE = re.compile(r"^#{2,4}\s+(?:문의|승인·배포|승인 ·배포|승인)\s*$")
 HEADING_RE = re.compile(r"^#{1,6}\s")
 ITEM_RE = re.compile(r"^ {0,3}(\d{1,3})\.\s+(.*)$")
 
@@ -61,11 +67,14 @@ def parse(md_path) -> list[Decision]:
     lines = _read_lines(path)
     if not lines:
         return []
-    block = _section(lines)
-    if not block:
-        return []
     day = path.stem
-    return [_decision(day, number, item) for number, item in _items(block)]
+    found = [_decision(day, number, item) for number, item in _items(_section(lines))]
+    offset = max((d.index for d in found), default=0)
+    for block in _extra_sections(lines):
+        for number, item in _items(block):
+            offset += 1
+            found.append(_decision(day, offset, item))
+    return found
 
 
 def answered(decisions) -> list[Decision]:
@@ -137,6 +146,20 @@ def _section(lines):
         len(lines),
     )
     return lines[start + 1:end]
+
+
+def _extra_sections(lines):
+    """`### 문의`·`### 승인·배포` 섹션들의 줄 묶음. 나온 순서대로."""
+    blocks = []
+    for start, line in enumerate(lines):
+        if not EXTRA_SECTION_RE.match(line.rstrip()):
+            continue
+        end = next(
+            (i for i in range(start + 1, len(lines)) if HEADING_RE.match(lines[i])),
+            len(lines),
+        )
+        blocks.append(lines[start + 1:end])
+    return blocks
 
 
 def _items(block):
