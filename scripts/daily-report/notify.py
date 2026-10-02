@@ -11,6 +11,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -31,6 +32,13 @@ REDACTED = "***"
 
 CHANNEL_SLACK = "slack"
 CHANNEL_OSASCRIPT = "osascript"
+
+# vault 파일은 마크다운 링크 `[label](url)` 로 쓴다. Slack 형식 `<url|label>` 을
+# 파일에 쓰면 Obsidian 이 `|` 를 `%7C` 로 인코딩해 링크가 깨진다 (매일 20~40곳).
+# 그래서 변환은 **발송 직전 한 곳**에서만 한다. label 에 `[`·`]` 를 막아
+# `[[위키링크]]` 는 건드리지 않고, url 은 공백·괄호가 없는 http(s)·obsidian 만 받는다.
+MD_LINK_RE = re.compile(r"\[([^\[\]]+)\]\(((?:https?|obsidian)://[^\s()]+)\)")
+CODE_SPAN_RE = re.compile(r"(`[^`]*`)")
 
 # 스크립트에 문자열을 끼워넣지 않는다. 따옴표·개행이 섞인 본문도 argv 로 넘기면
 # AppleScript 파서를 건드리지 못한다.
@@ -248,6 +256,18 @@ def _get(obj, key):
     if isinstance(obj, dict):
         return obj.get(key)
     return getattr(obj, key, None)
+
+
+def to_mrkdwn(text) -> str:
+    """마크다운 → Slack mrkdwn. `[label](url)` → `<url|label>`, `**bold**` → `*bold*`.
+
+    이미 mrkdwn 인 본문에 다시 적용해도 그대로다 — 호출 경로가 겹쳐도 두 번
+    변환되지 않는다. 코드 스팬 안은 손대지 않는다.
+    """
+    parts = CODE_SPAN_RE.split(_text(text))
+    for i in range(0, len(parts), 2):  # 홀수 index 가 코드 스팬
+        parts[i] = MD_LINK_RE.sub(r"<\2|\1>", parts[i]).replace("**", "*")
+    return "".join(parts)
 
 
 def _text(value) -> str:

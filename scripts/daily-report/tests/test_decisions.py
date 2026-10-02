@@ -233,6 +233,9 @@ def test_only_whitespace_after_the_colon_is_unanswered(tmp_path, line, expected)
     [
         ("[[CWEB-1547]]", "CWEB-1547"),
         ("<https://x.example/browse/CWEB-1547|CWEB-1547>", "CWEB-1547"),
+        ("[CWEB-1547](https://x.example/browse/CWEB-1547)", "CWEB-1547"),
+        ("[CWEB-1547.md](obsidian://open?vault=projects&file=p/CWEB-1547)", "CWEB-1547"),
+        ("[CWEB-1547](tasks/CWEB-1547.md)", ""),  # http/obsidian 아닌 링크는 받지 않는다
         ("[[WV2Q-53784]]", "WV2Q-53784"),
         ("CWEB-1547", ""),  # 맨 키는 오탐이 많아 받지 않는다
         ("티켓 없음", ""),
@@ -244,6 +247,20 @@ def test_ticket_key_extraction(tmp_path, form, expected):
     (item,) = dec.parse(write(tmp_path, body))
 
     assert item.ticket == expected
+
+
+def test_decision_title_keeps_only_the_link_label():
+    """Slack·로그 줄에 `[](https://…)` 찌꺼기가 남으면 안 된다."""
+    item = dec.Decision(
+        id="2026-09-04#1",
+        date="2026-09-04",
+        index=1,
+        ticket="CWEB-1547",
+        title="[shop 3.3.0] [CWEB-1547](https://x.example/browse/CWEB-1547) 배송비 산출 기준",
+        answer="A",
+    )
+
+    assert poll._decision_title(item) == "[shop 3.3.0] 배송비 산출 기준"
 
 
 def test_ticket_key_is_found_in_the_body_too(tmp_path):

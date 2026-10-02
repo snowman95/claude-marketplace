@@ -29,10 +29,15 @@ ITEM_RE = re.compile(r"^ {0,3}(\d{1,3})\.\s+(.*)$")
 # `↳`(U+21B3) 가 정본. `→`(U+2192)·`->` 는 폰에서 손으로 쓸 때의 현실.
 ANSWER_RE = re.compile(r"^\s*(?:↳|→|->)\s*답\s*[:：]\s*(.*)$")
 
-# `[[CWEB-1547]]`(Obsidian) 와 `<url|CWEB-1547>`(Slack mrkdwn) 두 형태.
+# `[[CWEB-1547]]`(위키링크) · `[CWEB-1547](url)`(마크다운, 브리핑 정본) ·
+# `<url|CWEB-1547>`(Slack mrkdwn, 과거 브리핑) 세 형태. 라벨 뒤 `.md` 는 로컬 문서 링크.
 TICKET_RE = re.compile(
-    r"\[\[([A-Z][A-Z0-9]*-\d+)\]\]|<[^<>|]*\|([A-Z][A-Z0-9]*-\d+)>"
+    r"\[\[([A-Z][A-Z0-9]*-\d+)\]\]"
+    r"|\[([A-Z][A-Z0-9]*-\d+)(?:\.md)?\]\((?:https?|obsidian)://[^\s()]+\)"
+    r"|<[^<>|]*\|([A-Z][A-Z0-9]*-\d+)>"
 )
+# 제목에서 링크를 라벨만 남길 때 쓴다 (poll 의 Slack·로그 줄).
+MD_LINK_RE = re.compile(r"\[([^\[\]]+)\]\((?:https?|obsidian)://[^\s()]+\)")
 
 # `decision-apply` 가 답 줄 끝에 붙이는 처리 완료 마커. 답 내용의 일부가 아니다.
 APPLIED_MARK = "✅"
@@ -161,7 +166,7 @@ def _ticket(lines):
     match = TICKET_RE.search("\n".join(lines))
     if not match:
         return ""
-    return match.group(1) or match.group(2) or ""
+    return next((g for g in match.groups() if g), "")
 
 
 def _answer(lines):

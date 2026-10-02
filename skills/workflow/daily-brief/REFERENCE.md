@@ -28,7 +28,7 @@ Slack 봇은 `chat:write`·`im:write` 뿐이라 **발신 전용**이고 스레�
 `↳ 답:` 줄이 없으면 사람이 답할 곳이 없다.
 
 ```markdown
-1. **[shop 3.3.0]** <https://…/browse/CWEB-1547|CWEB-1547> 쿠폰 중복 시 배송비 산출 기준
+1. **[shop 3.3.0]** [CWEB-1547](https://…/browse/CWEB-1547) 쿠폰 중복 시 배송비 산출 기준
    기획서 v44에 명시 없음. 이게 정해져야 견적 요청 분기를 짤 수 있음
    - A) 최대 할인 우선 — 기존 상품 쿠폰 로직과 일관
    - B) 순차 적용 — v41 문구를 문자 그대로 해석
@@ -46,7 +46,7 @@ Slack 봇은 `chat:write`·`im:write` 뿐이라 **발신 전용**이고 스레�
 **물어볼 문장을 그대로** 적어라 — 복사해서 보내면 되는 상태여야 한다.
 
 ```markdown
-1. **기획 OOO** · [shop 3.3.0] <…|CWEB-1547>
+1. **기획 OOO** · [shop 3.3.0] [CWEB-1547](https://…/browse/CWEB-1547)
    > 배송비 쿠폰과 상품 쿠폰을 중복 적용할 때 배송비 할인 산출 기준이 v44에 없어 보입니다.
    > 최대 할인 우선인지, 순차 적용인지 확정해주실 수 있을까요?
    **막고 있는 것** Step B 데이터 배선 전체 (Step A UI 는 완료·커밋됨)
@@ -58,10 +58,10 @@ Slack 봇은 `chat:write`·`im:write` 뿐이라 **발신 전용**이고 스레�
 리뷰 결과가 없으면 사람이 코드를 처음부터 읽어야 한다.
 
 ```markdown
-1. **푸시 + PR** [shop 3.3.0] <…|CWEB-1547> · `features/CWEB-1547` `a1b2c3d` 3 files
+1. **푸시 + PR** [shop 3.3.0] [CWEB-1547](https://…/browse/CWEB-1547) · `features/CWEB-1547` `a1b2c3d` 3 files
    타입체크 통과 · 린트 통과 · code-review 이슈 0
    ⚠️ E9 응답의 `groupKey` 에코백은 실호출로 검증 못 함 (모킹만)
-2. **리뷰 대기** <https://github.com/…/pull/3744|#3744> · 09-05 부터 4일째 · 코멘트 2건 반영 완료
+2. **리뷰 대기** [shop#3744](https://github.com/…/pull/3744) · 09-05 부터 4일째 · 코멘트 2건 반영 완료
 ```
 
 ## 놓친 것
@@ -78,12 +78,12 @@ Slack 봇은 `chat:write`·`im:write` 뿐이라 **발신 전용**이고 스레�
 ```markdown
 ### 🔴
 
-- **[shop 3.2.0]** 배포일 09-03 경과 · 6일째 · <…|WPQ-17676> 외 26건이 아직 Ready to Deploy
-- **[shop 3.3.0]** <…|CWEB-1547> 미처리 ⚠️ 3건이 8일째 — 기획서 v48 반영 안 됨
+- **[shop 3.2.0]** 배포일 09-03 경과 · 6일째 · [WPQ-17676](https://…/browse/WPQ-17676) 외 26건이 아직 Ready to Deploy
+- **[shop 3.3.0]** [CWEB-1547](https://…/browse/CWEB-1547) 미처리 ⚠️ 3건이 8일째 — 기획서 v48 반영 안 됨
 
 ### 🟡
 
-- 신규 · <…|CWEB-1549> 22일째 "진행 중" 무변화 (W7)
+- 신규 · [CWEB-1549](https://…/browse/CWEB-1549) 22일째 "진행 중" 무변화 (W7)
 - 누적 · 배포대기 30일 초과 11건 (최장 254일) · 정체 14일 초과 3건 (W7·W8)
 ```
 
@@ -93,9 +93,9 @@ Slack 봇은 `chat:write`·`im:write` 뿐이라 **발신 전용**이고 스레�
 커밋 해시를 붙여 역추적 가능하게 한다.
 
 ```markdown
-- **[shop 3.3.0]** <…|CWEB-1547> 기획서 v45→v48 diff 읽음 · 코드 영향 1건 → 변경 대응에 정리
-- **[shop 3.3.0]** <…|CWEB-1549> md 없어서 `ticket-pull` 실행 · <obsidian://…|CWEB-1549.md>
-- **[shop 3.3.0]** <…|CWEB-1548> 리뷰 코멘트 2건 반영 · `ef5b0f3`
+- **[shop 3.3.0]** [CWEB-1547](https://…/browse/CWEB-1547) 기획서 v45→v48 diff 읽음 · 코드 영향 1건 → 변경 대응에 정리
+- **[shop 3.3.0]** [CWEB-1549](https://…/browse/CWEB-1549) md 없어서 `ticket-pull` 실행 · [CWEB-1549.md](obsidian://open?vault=projects&file=myproject/tasks/shop3.3.0/CWEB-1549)
+- **[shop 3.3.0]** [CWEB-1548](https://…/browse/CWEB-1548) 리뷰 코멘트 2건 반영 · `ef5b0f3`
 ```
 
 어제 활동(커밋·변경 로그) 이 **하나도 없으면** 한 줄만 쓴다.
@@ -113,8 +113,8 @@ Slack 봇은 `chat:write`·`im:write` 뿐이라 **발신 전용**이고 스레�
 ```markdown
 | 티켓 | 프로젝트·버전 | 상태 | blocked | 실제로 막고 있는 것 |
 |---|---|---|---|---|
-| <…|CWEB-1547> | shop 3.3.0 | 진행 중 | 🔴 | E9 배송비 산출 기준 미확정 → 결정 #1 |
-| <…|CWEB-1548> | shop-admin 3.3.0 | 리뷰중 | — | — |
+| [CWEB-1547](https://…/browse/CWEB-1547) | shop 3.3.0 | 진행 중 | 🔴 | E9 배송비 산출 기준 미확정 → 결정 #1 |
+| [CWEB-1548](https://…/browse/CWEB-1548) | shop-admin 3.3.0 | 리뷰중 | — | — |
 ```
 
 - `blocked` 는 티켓 md frontmatter 의 `blocked` 값
@@ -159,12 +159,28 @@ Slack 봇은 `chat:write`·`im:write` 뿐이라 **발신 전용**이고 스레�
 
 # 표기 규칙 (파일·Slack 공통)
 
+## 링크는 마크다운 링크로만 쓴다
+
+파일(`daily/*.md`)에 쓰는 링크는 **전부** `[라벨](url)` 마크다운 링크다.
+
+```
+[CWEB-1547](https://your-site.atlassian.net/browse/CWEB-1547)
+[CWEB-1547.md](obsidian://open?vault=projects&file=myproject/tasks/shop3.3.0/CWEB-1547)
+[shop#3764](https://github.com/your-org/shop/pull/3764)
+```
+
+**Slack 형식 `<url|text>` 는 파일에 절대 쓰지 마라.** Obsidian 이 `|` 를 `%7C` 로 인코딩해
+`…/pull/3708%7Cshop#3708` 같은 깨진 링크가 된다 (실측 2026-09-22·10-02, 매일 20~40곳을 손으로 고쳤다).
+
+Slack 변환은 **`send_brief.py` 가 자동으로 한다** (`notify.to_mrkdwn`). 그래서 Step 4 에서 Slack 본문을
+만들 때도 마크다운 링크·`**bold**` 그대로 써도 된다 — 발송 직전에 `<url|text>`·`*bold*` 로 바뀐다.
+
 ## 티켓
 
 **항상 프로젝트·버전 + 링크.** 맨 텍스트로 쓰지 마라.
 
 ```
-[shop 3.3.0] <https://your-site.atlassian.net/browse/CWEB-1547|CWEB-1547>
+[shop 3.3.0] [CWEB-1547](https://your-site.atlassian.net/browse/CWEB-1547)
 ```
 
 판정 순서:
@@ -173,18 +189,27 @@ Slack 봇은 `chat:write`·`im:write` 뿐이라 **발신 전용**이고 스레�
 3. `shop` vs `shop-admin` 은 버전으로 구분되지 않는다 → summary 접두사 `[shop admin]` 또는 티켓 md 경로
 4. 아무것도 없으면 `[shop ?]` 로 두고 미정임을 드러낸다. **추측해서 채우지 마라**
 
+## PR
+
+`[리포#번호](PR url)` — 번호만 쓰면 리포가 여럿일 때 구분이 안 된다.
+
+```
+[shop#3764](https://github.com/your-org/shop/pull/3764)
+```
+
 ## 로컬 문서
 
 ```
-<obsidian://open?vault=projects&file=myproject/tasks/shop3.3.0/CWEB-1547|CWEB-1547.md>
+[CWEB-1547.md](obsidian://open?vault=projects&file=myproject/tasks/shop3.3.0/CWEB-1547)
 ```
 
 - vault 이름은 `projects` 고정
 - `file=` 값은 vault 루트 기준 상대경로, **확장자 `.md` 를 뺀다**
 - **공백·한글은 반드시 URL 인코딩** (`%20` 등). 인코딩 안 하면 Slack 이 링크를 중간에서 끊는다
-- 이 형식은 실제로 열리는 것이 **검증됐다.** 다른 형식으로 바꾸지 마라
+- 라벨은 파일명 그대로 (`CWEB-1547.md`)
 
-vault 파일 안에서는 `[[CWEB-1547]]` 위키링크도 된다. 다만 **Slack 에는 위키링크를 쓰지 마라** — 깨진 대괄호로만 보인다.
+vault 파일 안에서는 `[[CWEB-1547]]` 위키링크도 된다. 다만 **Slack 본문에는 위키링크를 쓰지 마라** —
+`to_mrkdwn` 은 위키링크를 변환하지 않아 깨진 대괄호로만 보인다.
 
 원격 문서(Confluence·Figma)는 원래 URL 로 링크한다. 문서를 언급할 때는 **이름과 링크를 같이** 준다.
 
@@ -219,14 +244,15 @@ vault 파일 안에서는 `[[CWEB-1547]]` 위키링크도 된다. 다만 **Slack
 
 ## 브리핑 메시지 포맷
 
-Slack mrkdwn 이다. `**bold**` 가 아니라 `*bold*`, 불릿은 `•`.
+전송 형식은 Slack mrkdwn (`*bold*`, `<url|text>`) 이지만 **변환은 `send_brief.py` 가 자동으로 한다.**
+본문은 파일과 같은 마크다운(`**bold**`, `[라벨](url)`) 으로 써서 stdin 에 넘기면 된다. 불릿은 `•`.
 **「네가 할 일」과 🔴 만 싣는다.** 나머지는 파일에서 보게 한다.
 
 ```
 📋 *2026-09-09 (수)* · 활성 5 · 결정 대기 2 · 🔴 2
 
 *네가 할 일*
-1. 결정 · [shop 3.3.0] <…|CWEB-1547> 쿠폰 중복 시 배송비 기준 A/B — 추천 A
+1. 결정 · [shop 3.3.0] [CWEB-1547](https://…/browse/CWEB-1547) 쿠폰 중복 시 배송비 기준 A/B — 추천 A
 2. 문의 · 기획 OOO 에게 위 A/B 확정 요청 (문장 준비됨)
 3. 푸시 · `features/CWEB-1547` `a1b2c3d` — 타입체크·린트·리뷰 통과
 
@@ -235,12 +261,12 @@ Slack mrkdwn 이다. `**bold**` 가 아니라 `*bold*`, 불릿은 `•`.
 • [shop 3.3.0] CWEB-1547 미처리 ⚠️ 3건 8일째
 
 *내가 해둔 것* (3건)
-전문에서 확인 → <obsidian://…|2026-09-09.md>
+전문에서 확인 → [2026-09-09.md](obsidian://open?vault=projects&file=daily/2026-09-09)
 
 ━━━
 *릴리즈 일정*
 shop 3.3.0 · QA 모름 · 배포 모름
-→ 일정 비어있음: <obsidian://…|releases.md> 에 채워주세요
+→ 일정 비어있음: [releases.md](obsidian://open?vault=projects&file=daily/releases) 에 채워주세요
 ```
 
 - 답을 적는 곳은 **파일**이다. Slack 메시지에 `↳ 답:` 줄을 넣지 마라 — 거기 적어도 봇이 못 읽는다.

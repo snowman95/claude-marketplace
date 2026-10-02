@@ -7,6 +7,9 @@
 `poll.py` 가 읽어 같은 메시지의 스레드에 변경분을 덧붙인다. 즉 이 파일이
 하루 한 스레드 규칙의 시작점이다.
 
+본문은 vault 파일과 같은 **마크다운 링크** 로 받는다. Slack 형식 `<url|text>` 로의
+변환은 여기서(`notify.to_mrkdwn`) 한다 — 파일에 그 형식을 쓰면 Obsidian 이 깨뜨린다.
+
 **발송 실패는 exit 0 이다.** 브리핑 파일은 이미 만들어졌고, 알림이 안 갔다고
 브리핑 전체를 실패로 만들지 않는다. 대신 `slack` 키를 쓰지 않아서 폴링이
 엉뚱한 ts 에 답글을 다는 일도 없다.
@@ -20,6 +23,9 @@ import notify as notify_mod
 import state as state_mod
 from config import load_config
 
+# 변환 규칙은 notify 한 곳에 둔다. 여기서는 이름만 빌려 쓴다.
+to_mrkdwn = notify_mod.to_mrkdwn
+
 STATE_NAME = "_state.json"
 SLACK_KEY = "slack"
 
@@ -32,6 +38,7 @@ def main(argv=None):
         # 보낼 게 없는 건 발송 실패가 아니라 호출 실수다. 조용히 넘기지 않는다.
         print("브리핑 본문이 stdin 으로 오지 않았다", file=sys.stderr)
         return 1
+    text = to_mrkdwn(text)
 
     try:
         cfg = load_config(Path(args.config) if args.config else None)

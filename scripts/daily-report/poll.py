@@ -614,8 +614,9 @@ def _decision_text(decision):
 
 
 def _decision_title(decision):
-    """Slack·로그용 제목. 위키링크 대괄호와 중복된 티켓 키를 뺀다."""
-    title = decision.title.replace("[[", "").replace("]]", "")
+    """Slack·로그용 제목. 링크는 라벨만 남기고 중복된 티켓 키를 뺀다."""
+    title = decisions_mod.MD_LINK_RE.sub(r"\1", decision.title)
+    title = title.replace("[[", "").replace("]]", "")
     if decision.ticket:
         title = title.replace(decision.ticket, " ")
     return re.sub(r"\s+", " ", title).strip()
@@ -1187,8 +1188,8 @@ def _slack_line(event, now):
 
 
 def _mrkdwn(text):
-    """마크다운 `**bold**` 를 Slack mrkdwn `*bold*` 로."""
-    return str(text).replace("**", "*")
+    """마크다운 → Slack mrkdwn. 규칙은 `notify.to_mrkdwn` 한 곳에만 둔다."""
+    return notify_mod.to_mrkdwn(text)
 
 
 def _deliver(notifier, text, thread_ts, dry_run):

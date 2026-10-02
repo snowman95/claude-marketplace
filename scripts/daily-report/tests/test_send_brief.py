@@ -218,3 +218,71 @@ def test_uses_notify_build_with_the_loaded_config(workspace, monkeypatch):
     send_brief.main(["--date", DATE, "--config", str(workspace["config"])])
 
     assert seen["cfg"].notify["slack_target"] == "U0TEST"
+
+
+# --- 마크다운 → Slack mrkdwn ----------------------------------------------
+# 파일은 마크다운 링크로 쓰고 (Slack 형식은 Obsidian 이 `%7C` 로 깨뜨린다),
+# 변환은 발송 직전 여기서만 한다.
+
+JIRA = "https://your-site.atlassian.net/browse/CWEB-1547"
+PR = "https://github.com/weverse/myproject/pull/3764"
+OBS = "obsidian://open?vault=projects&file=myproject/tasks/shop%203.3.0/CWEB-1547"
+
+
+@pytest.mark.parametrize(
+    "md, expected",
+    [
+        (f"[CWEB-1547]({JIRA})", f"<{JIRA}|CWEB-1547>"),
+        (f"[shop#3764]({PR})", f"<{PR}|shop#3764>"),
+        (f"[CWEB-1547.md]({OBS})", f"<{OBS}|CWEB-1547.md>"),  # `&`·`%20` 그대로
+        (f"[배송비 쿠폰 기획서 v44]({JIRA})", f"<{JIRA}|배송비 쿠폰 기획서 v44>"),
+        ("**굵게**", "*굵게*"),
+        (
+            f"- **[shop 3.3.0]** [CWEB-1547]({JIRA}) 기획서 읽음 · [CWEB-1547.md]({OBS})",
+            f"- *[shop 3.3.0]* <{JIRA}|CWEB-1547> 기획서 읽음 · <{OBS}|CWEB-1547.md>",
+        ),
+    ],
+)
+def test_to_mrkdwn_converts_markdown_links_and_bold(md, expected):
+    assert send_brief.to_mrkdwn(md) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"<{JIRA}|CWEB-1547> *굵게*",  # 이미 mrkdwn
+        f"바로 {JIRA} 와 {OBS}",  # 맨 URL
+        "[[CWEB-1547]] 위키링크",
+        "[상대 링크](tasks/CWEB-1547.md)",  # http/obsidian 아님
+        f"`[CWEB-1547]({JIRA})` 코드 스팬 안",
+    ],
+)
+def test_to_mrkdwn_leaves_non_markdown_links_alone(text):
+    assert send_brief.to_mrkdwn(text) == text
+
+
+def test_to_mrkdwn_is_idempotent():
+    once = send_brief.to_mrkdwn(f"**[shop 3.3.0]** [CWEB-1547]({JIRA})")
+    assert send_brief.to_mrkdwn(once) == once
+
+
+def test_send_receives_converted_text(workspace, monkeypatch):
+    notifier = FakeNotifier()
+
+    run(workspace, monkeypatch, notifier, stdin=f"**네가 할 일**\n1. [CWEB-1547]({JIRA})")
+
+    assert notifier.sent == [(f"*네가 할 일*\n1. <{JIRA}|CWEB-1547>", None)]
+
+
+def test_dry_run_preview_shows_converted_text(workspace, monkeypatch, capsys):
+    run(
+        workspace,
+        monkeypatch,
+        FakeNotifier(),
+        stdin=f"[CWEB-1547]({JIRA})",
+        extra=["--dry-run"],
+    )
+
+    out = capsys.readouterr().out
+    assert f"<{JIRA}|CWEB-1547>" in out
+    assert f"[CWEB-1547]({JIRA})" not in out
