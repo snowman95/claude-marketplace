@@ -138,5 +138,5 @@
    - **`data-width="100"`**(지도·데이터 흐름 모두). 80%면 설명 폭의 80%(약 960px)로 줄어 지도 글자가 읽히지 않았다(가로 2740px 지도 실측).
    - `data-width-type="percentage"`를 빼면 픽셀로 읽혀 그림이 아주 작게 나온다.
    - 대안: `inlineFileId: ["{fileId}"]` + `inlineFileCollection: ["{collection}"]` — 설명 **끝**에 붙으므로 위치가 중요하면 쓰지 않는다.
-4. **확인**: `getJiraIssue`(`responseContentFormat: "html"`)로 다시 읽어 `data-id`가 있는지 본다. Jira는 저장 시 collection·파일명을 지운다 — 정상. 이어서 브라우저 렌더 확인(`REFERENCE.md` 3.5-8): 「전체 설명 표시」로 펼치고 그림마다 `naturalWidth > 0`, 스크린샷.
+4. **확인**: `getJiraIssue`(`responseContentFormat: "html"`)로 다시 읽어 `data-id`가 있는지 본다. Jira는 저장 시 collection·파일명을 지운다 — 정상. 이어서 브라우저 렌더 확인(`REFERENCE.md` 3.5-8): 「전체 설명 표시」로 펼치고 그림마다 `naturalWidth > 0`, 스크린샷. 업로드 직후 "미리보기를 사용할 수 없습니다"는 처리 중일 수 있으니 몇 분 뒤 새로고침해 다시 본다.
 5. **실패 시**: 그림 자리에 `그림 업로드 실패 — 3파트 리포트 참고` + 리포트 링크만 두고, 실패를 사용자에게 알린다.
