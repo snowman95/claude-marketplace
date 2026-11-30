@@ -1,7 +1,8 @@
 ---
 name: ticket-workflow
 description: >-
-  Phase 0~5(컨텍스트 로딩 → Research → Plan → Annotation → 체크리스트 → 구현) 구현 워크플로.
+  컨텍스트 로딩 → Research → Plan → 작업 전 3파트 리포트 → Grilling(선택) → Jira 정리 →
+  체크리스트 → 구현 → 작업 후 리포트·Jira 마무리 구현 워크플로.
   티켓 모드와 범용 모드 지원.
 disable-model-invocation: true
 ---
@@ -9,13 +10,14 @@ disable-model-invocation: true
 # ticket-workflow
 
 코드 작성은 plan 승인 이후에만. 사용자가 "한 번에 쭉" / "승인 없이 구현까지"를 명시하면 전체 Phase 연속 진행 가능.
+단 **Jira 설명 수정은 언제나 미리보기 → 승인 후에만** ("한 번에 쭉"이어도 예외 없음).
 
 ## 동작 모드
 
-| 모드 | 조건 | plan 위치 |
-|------|------|-----------|
-| **티켓 모드** | 티켓 키 또는 ticket-pull md가 있을 때 | `.claude/tickets/{releaseVersion}/{JIRA-KEY}.md` 내 `## Plan` |
-| **범용 모드** | 티켓 없이 작업 요청 시 | `.claude/tasks/{모듈명}/{작업명}_plan.md` |
+| 모드 | 조건 | plan 위치 | Jira 단계 (3.5·5.5) |
+|------|------|-----------|---------------------|
+| **티켓 모드** | 티켓 키 또는 ticket-pull md가 있을 때 | `.claude/tickets/{releaseVersion}/{JIRA-KEY}.md` 내 `## Plan` | 실행 |
+| **범용 모드** | 티켓 없이 작업 요청 시 | `.claude/tasks/{모듈명}/{작업명}_plan.md` | 건너뜀 (3파트 리포트는 선택) |
 
 ## QA 명확성 게이트 (버그 수정 시)
 
@@ -31,16 +33,25 @@ disable-model-invocation: true
 
 ## Phases
 
-Phase별 상세 절차는 → `REFERENCE.md`
+Phase별 상세 절차는 → `REFERENCE.md`. 기존 번호(0~5)는 다른 스킬·티켓 md가 참조하므로 유지하고, 끼워 넣은 단계는 `.5`로 부른다.
 
 | Phase | 이름 | 핵심 |
 |-------|------|------|
 | 0 | 컨텍스트 로딩 | `architecture.md` + `modules/{모듈명}_research.md` 로딩 |
 | 1 | Research | 깊이 읽기 → 문서 갱신. 완료 멘트: `research 완료, 검토해주세요` |
-| 2 | Plan | research 승인 후 plan 작성 + render-html 렌더링. 이후 "인터뷰로 plan을 보강하시겠습니까?" 질문 |
-| 3 | Grilling *(선택)* | 긍정 응답 시 grill-me 스킬로 plan stress-test. 부정 응답 시 Phase 4로 바로 이동 |
+| 2 | Plan | research 승인 후 plan 작성. 완료 멘트: `plan 작성 완료, 검토해주세요` |
+| 2.5 | 작업 전 3파트 리포트 | plan 승인 후, 코드 없이 `pr-3part-report` 실행. **"작업 후" 칸은 전부 비움**. 요구사항·구조 지도·사람 판단 필요·시나리오·확인 필요를 가져온다 |
+| 3 | Grilling *(선택)* | "인터뷰로 plan을 보강하시겠습니까?" 긍정 시 grill-me 스킬. 리포트의 `사람 판단 필요` 항목을 인터뷰 재료로 |
+| 3.5 | Jira 정리 | 리포트로 Jira 설명을 `jira-template.md` 틀로 재작성. 그림은 PNG 첨부. 미리보기 → 승인 → 갱신 |
 | 4 | Todo List | plan 하단에 `## 구현 체크리스트` 추가. 승인 후 Phase 5 |
 | 5 | Implementation | plan 전 항목 실행. 완료마다 체크리스트 체크. 코드 생성·다수 파일 수정은 서브에이전트로 위임 권장 |
+| 5.5 | 작업 후 리포트·Jira 마무리 | PR 전. `pr-3part-report` 작업자 모드로 같은 리포트의 빈 칸 채움 → Jira `작업 후` 칸·QA 결과 채움 → PR 본문 초안 |
 
-> 문서 구조·문서 계층 상세 → `REFERENCE.md`
+## Jira 공통 규칙
 
+- 설명만 바꾼다. **댓글은 지우지 않는다.**
+- **ASCII 다이어그램 금지.** 그림은 PNG로 이슈에 첨부해 본문에 인라인 + 리포트 링크. 업로드 실패 시 링크만 두고 알린다.
+- 기존 설명 내용은 버리지 않는다 — 맞는 섹션이 없으면 `기타`로.
+- 3파트 리포트는 비공개 — 팀이 열려면 Share 필요. 링크 옆에 그 안내를 적는다.
+
+> Phase 상세 → `REFERENCE.md` · Jira 설명 틀·그림 넣기 → `jira-template.md`
