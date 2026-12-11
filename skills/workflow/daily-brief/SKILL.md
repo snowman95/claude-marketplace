@@ -37,6 +37,11 @@ disable-model-invocation: true
 스크립트는 **`~/.local/share/daily-report/`** 에 있다. 플러그인 자동갱신 밖으로 옮겼으므로
 `${CLAUDE_PLUGIN_ROOT}/scripts/...` 는 없는 경로다. 쓰지 마라.
 
+**경로를 찾아다니지 마라.** vault 는 `~/.config/atlassian/daily-report.toml` 의 `vault`, 가드 로그는
+`~/.local/log/daily-report/` 다. launchd 실행이면 가드가 시스템 프롬프트로 절대 경로를 준다.
+`~/Library` 나 iCloud(`Mobile Documents`) 아래를 `find`·Glob·Grep 으로 뒤지면 수십 분이 걸리거나 타임아웃 난다
+(2026-12-10: `find ~/Library/Logs` 27분). 파일은 알려진 경로로 바로 Read 한다.
+
 ## Step 1: 상태 갱신
 
 ```bash
