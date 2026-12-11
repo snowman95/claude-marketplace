@@ -1,6 +1,6 @@
 {
   "name": "snowman95-marketplace",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Personal Claude Code marketplace for skills and plugins shared across machines",
   "skills": [
     "./skills/workflow/ticket-workflow",

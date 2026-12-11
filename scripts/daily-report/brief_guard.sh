@@ -25,25 +25,32 @@ for c in /Library/Frameworks/Python.framework/Versions/3.13/bin/python3 \
   "$c" -c 'import tomllib' 2>/dev/null && { PYBIN="$c"; break; }
 done
 
-# 치명적 실패는 조용히 넘기지 않는다 — Slack 으로 알린다.
-fatal() {
-  say "$1"
+# 사람이 손대야 하는 실패는 조용히 넘기지 않는다 — Slack DM 으로 알린다.
+# 10분마다 불리므로 같은 사유(key)는 하루 한 번만 보낸다.
+# [notify] channel 을 꺼도(2026-12-01~) 이 경고는 간다. 브리핑 본문 발송과 별개다.
+alert() {  # alert <key> <message>
+  say "$2"
+  local mark="$LOG/alert-$1-$(date +%Y-%m-%d)"
+  [ -e "$mark" ] && return 0
   local env_file="$HOME/.config/atlassian/daily-track.env"
   if [ -f "$env_file" ] && [ -n "${PYBIN:-}" ]; then
     ( set -a; . "$env_file"; set +a
-      "$PYBIN" - "$1" <<'PYX' 2>/dev/null || true
+      "$PYBIN" - "$2" <<'PYX' 2>/dev/null
 import json, os, sys, urllib.request
 tok = os.environ.get("SLACK_BOT_TOKEN"); tgt = os.environ.get("SLACK_TARGET")
-if tok and tgt:
-    body = json.dumps({"channel": tgt, "text": f"🔴 daily-report 가드 중단 — {sys.argv[1]}"}).encode()
-    r = urllib.request.Request("https://slack.com/api/chat.postMessage", data=body,
-        headers={"Authorization": f"Bearer {tok}", "Content-type": "application/json; charset=utf-8"})
-    urllib.request.urlopen(r, timeout=15)
+if not (tok and tgt):
+    sys.exit(1)
+body = json.dumps({"channel": tgt, "text": f"🔴 daily-report — {sys.argv[1]}"}).encode()
+r = urllib.request.Request("https://slack.com/api/chat.postMessage", data=body,
+    headers={"Authorization": f"Bearer {tok}", "Content-type": "application/json; charset=utf-8"})
+sys.exit(0 if json.load(urllib.request.urlopen(r, timeout=15)).get("ok") else 1)
 PYX
-    ) || true
+    ) && touch "$mark" && say "Slack 경고 보냄 ($1)"
   fi
-  exit 0
+  find "$LOG" -name 'alert-*' -mtime +7 -delete 2>/dev/null
+  return 0
 }
+fatal() { alert guard "가드 중단 — $1"; exit 0; }
 [ -z "$PYBIN" ] && { say "tomllib 있는 python3 없음 — 중단"; exit 0; }
 
 cfg() {  # cfg <table> <key> <default>
@@ -89,7 +96,14 @@ fi
 # 2. 창 밖이면 끝
 [[ "$NOW" < "$FROM" || "$NOW" > "$UNTIL" ]] && { say "창 밖 ($NOW, 창 $FROM~$UNTIL) — 종료"; exit 0; }
 
-# 3. 겹침 방지
+# 3. 네트워크 확인 — 막 깨어나 네트워크가 없으면 claude 가 ENOTFOUND 로 4~45분 버티다 죽는다.
+#    5초 안에 응답이 없으면 이번 회차는 넘기고 10분 뒤 회차에 맡긴다. HTTP 상태는 보지 않는다(닿기만 하면 된다).
+if ! NETERR="$(curl -sS -o /dev/null --max-time 5 https://api.anthropic.com 2>&1)"; then
+  say "네트워크 없음 — 다음 회차로 (${NETERR:0:120})"
+  exit 0
+fi
+
+# 4. 겹침 방지
 LOCKFILE="$LOG/$MODE.lock"
 if [ -f "$LOCKFILE" ]; then
   PID="$(head -1 "$LOCKFILE" 2>/dev/null)"
@@ -102,7 +116,7 @@ fi
 echo $$ > "$LOCKFILE"
 trap 'rm -f "$LOCKFILE"' EXIT
 
-# 4. 실행 — caffeinate 로 도중 절전을 막는다 (09-11 에 08:33 절전으로 끊겼다)
+# 5. 실행 — caffeinate 로 도중 절전을 막는다 (09-11 에 08:33 절전으로 끊겼다)
 CLAUDE="$(command -v claude || echo "$HOME/.local/bin/claude")"
 [ -x "$CLAUDE" ] || { say "claude 없음: $CLAUDE"; exit 0; }
 
@@ -119,8 +133,80 @@ DENY="$DENY,Bash(gh pr merge*),Bash(gh pr create*),Bash(gh pr close*),Bash(gh re
 DENY="$DENY,Bash(rm*),Bash(sudo*),Bash(npm*),Bash(npx*)"
 DENY="$DENY,Bash(curl -X*),Bash(curl --request*),Bash(curl -d*),Bash(curl --data*)"
 
-say "시작: $SKILL"
-caffeinate -i "$CLAUDE" -p "$SKILL" --allowedTools "$ALLOW" --disallowedTools "$DENY"
-RC=$?
+# 경로를 찾아다니지 않게 미리 준다. 12-10 에 `find ~/Library/Logs` 27분, iCloud Glob 타임아웃으로
+# 브리핑이 2시간 22분 걸렸다.
+HINT="경로는 아래 값을 그대로 쓴다. find·Glob·Grep 으로 ~/Library 나 iCloud(Mobile Documents) 아래를 탐색하지 마라.
+- vault: $VAULT
+- 오늘 만들 파일: $TARGET
+- 스크립트: $RUNTIME
+- 가드 로그: $LOG/$MODE.log
+- 설정: $HOME/.config/atlassian/daily-report.toml"
+
+# 무인 실행용 장기 토큰(claude setup-token). 로그인 세션은 만료일이 고정이라 11-19 하루를 통째로 잃었다.
+# 파일이 있으면 claude 실행 동안만 환경변수로 넘긴다(인자로 넘기면 ps 에 보인다). 600 이 아니면 쓰지 않는다.
+TOKEN_FILE="$HOME/.config/atlassian/claude-oauth-token"
+AUTH="로그인 세션"
+if [ -s "$TOKEN_FILE" ]; then
+  if [ "$(stat -f %Lp "$TOKEN_FILE")" = "600" ]; then
+    export CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' < "$TOKEN_FILE")"
+    AUTH="setup-token"
+  else
+    alert token-perm "토큰 파일 권한이 600 이 아니라 무시함 — chmod 600 $TOKEN_FILE"
+  fi
+fi
+
+# 벽시계 상한 — launchd 는 같은 잡이 살아 있으면 다음 주기를 띄우지 않는다.
+#   10-09 7시간 · 10-22 3시간 · 10-23 1시간 53분 동안 재시도 0회였다. 세션 안 poll 이 멈춘 것이고,
+#   같은 poll 을 다시 돌리면 2분에 끝났다.
+#   넘기면 프로세스 트리째 죽이고 빠진다 → 다음 10분 주기가 1번(이미 있음)·2번(창) 검사부터 다시 돈다.
+MAX_DEFAULT=40; [ "$MODE" = "weekly" ] && MAX_DEFAULT=120
+MAX_MIN="$(cfg "$MODE" max_minutes "$MAX_DEFAULT")"
+
+kill_tree() {  # kill_tree <pid> <signal> — caffeinate 를 죽여도 그 아래 claude 는 남으므로 자식부터
+  local c
+  for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c" "$2"; done
+  kill "-$2" "$1" 2>/dev/null
+}
+
+# -s: AC 전원일 때 시스템 절전도 막는다. -i 만으로는 12-10 실행 중 60분 잠들었다. 덮개 닫힘은 못 막는다.
+say "시작: $SKILL (인증: $AUTH · 상한 ${MAX_MIN}분)"
+RUNOUT="$LOG/$MODE.last-run"
+(
+  caffeinate -is "$CLAUDE" -p "$SKILL" --append-system-prompt "$HINT" \
+    --allowedTools "$ALLOW" --disallowedTools "$DENY" 2>&1 | tee "$RUNOUT"
+  exit "${PIPESTATUS[0]}"
+) &
+CPID=$!
+unset CLAUDE_CODE_OAUTH_TOKEN
+DEADLINE=$(( $(date +%s) + MAX_MIN * 60 ))
+TIMED_OUT=0
+while kill -0 "$CPID" 2>/dev/null; do
+  if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+    say "${MAX_MIN}분 초과 — 강제 종료 (다음 주기에 재시도)"
+    TIMED_OUT=1
+    kill_tree "$CPID" TERM
+    sleep 10
+    kill -0 "$CPID" 2>/dev/null && kill_tree "$CPID" KILL
+    break
+  fi
+  sleep "${GUARD_POLL_SEC:-30}"
+done
+wait "$CPID"; RC=$?
 say "종료 rc=$RC · 파일 $([ -s "$TARGET" ] && echo 생성됨 || echo 없음)"
+
+# 실패 분류 — 어떤 실패가 재시도를 부르는지 로그에 남긴다. 인증 실패는 재시도로 안 풀리니 알린다.
+if [ ! -s "$TARGET" ]; then
+  if [ "$TIMED_OUT" = 1 ]; then
+    say "실패 분류: timeout"
+  elif grep -qiE 'failed to authenticate|oauth session expired|not logged in|invalid api key|please run /login' "$RUNOUT"; then
+    say "실패 분류: auth"
+    alert auth "Claude 인증 실패($AUTH)로 $SKILL 실행 불가. \`claude setup-token\` 으로 새 토큰을 $TOKEN_FILE 에 넣거나 \`claude auth login\`"
+  elif grep -qiE 'ENOTFOUND|could not connect|can.t reach' "$RUNOUT"; then
+    say "실패 분류: network"
+  elif grep -qiE 'went to sleep' "$RUNOUT"; then
+    say "실패 분류: sleep"
+  else
+    say "실패 분류: other"
+  fi
+fi
 exit 0
