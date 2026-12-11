@@ -142,7 +142,6 @@ HINT="경로는 아래 값을 그대로 쓴다. find·Glob·Grep 으로 ~/Librar
 - 가드 로그: $LOG/$MODE.log
 - 설정: $HOME/.config/atlassian/daily-report.toml"
 
-# -s: AC 전원일 때 시스템 절전도 막는다. -i 만으로는 12-10 실행 중 60분 잠들었다. 덮개 닫힘은 못 막는다.
 # 무인 실행용 장기 토큰(claude setup-token). 로그인 세션은 만료일이 고정이라 11-19 하루를 통째로 잃었다.
 # 파일이 있으면 claude 실행 동안만 환경변수로 넘긴다(인자로 넘기면 ps 에 보인다). 600 이 아니면 쓰지 않는다.
 TOKEN_FILE="$HOME/.config/atlassian/claude-oauth-token"
@@ -156,17 +155,50 @@ if [ -s "$TOKEN_FILE" ]; then
   fi
 fi
 
-say "시작: $SKILL (인증: $AUTH)"
+# 벽시계 상한 — launchd 는 같은 잡이 살아 있으면 다음 주기를 띄우지 않는다.
+#   10-09 7시간 · 10-22 3시간 · 10-23 1시간 53분 동안 재시도 0회였다. 세션 안 poll 이 멈춘 것이고,
+#   같은 poll 을 다시 돌리면 2분에 끝났다.
+#   넘기면 프로세스 트리째 죽이고 빠진다 → 다음 10분 주기가 1번(이미 있음)·2번(창) 검사부터 다시 돈다.
+MAX_DEFAULT=40; [ "$MODE" = "weekly" ] && MAX_DEFAULT=120
+MAX_MIN="$(cfg "$MODE" max_minutes "$MAX_DEFAULT")"
+
+kill_tree() {  # kill_tree <pid> <signal> — caffeinate 를 죽여도 그 아래 claude 는 남으므로 자식부터
+  local c
+  for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c" "$2"; done
+  kill "-$2" "$1" 2>/dev/null
+}
+
+# -s: AC 전원일 때 시스템 절전도 막는다. -i 만으로는 12-10 실행 중 60분 잠들었다. 덮개 닫힘은 못 막는다.
+say "시작: $SKILL (인증: $AUTH · 상한 ${MAX_MIN}분)"
 RUNOUT="$LOG/$MODE.last-run"
-caffeinate -is "$CLAUDE" -p "$SKILL" --append-system-prompt "$HINT" \
-  --allowedTools "$ALLOW" --disallowedTools "$DENY" 2>&1 | tee "$RUNOUT"
-RC=${PIPESTATUS[0]}
+(
+  caffeinate -is "$CLAUDE" -p "$SKILL" --append-system-prompt "$HINT" \
+    --allowedTools "$ALLOW" --disallowedTools "$DENY" 2>&1 | tee "$RUNOUT"
+  exit "${PIPESTATUS[0]}"
+) &
+CPID=$!
 unset CLAUDE_CODE_OAUTH_TOKEN
+DEADLINE=$(( $(date +%s) + MAX_MIN * 60 ))
+TIMED_OUT=0
+while kill -0 "$CPID" 2>/dev/null; do
+  if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+    say "${MAX_MIN}분 초과 — 강제 종료 (다음 주기에 재시도)"
+    TIMED_OUT=1
+    kill_tree "$CPID" TERM
+    sleep 10
+    kill -0 "$CPID" 2>/dev/null && kill_tree "$CPID" KILL
+    break
+  fi
+  sleep "${GUARD_POLL_SEC:-30}"
+done
+wait "$CPID"; RC=$?
 say "종료 rc=$RC · 파일 $([ -s "$TARGET" ] && echo 생성됨 || echo 없음)"
 
-# 실패 분류 — 어떤 실패가 재시도를 부르는지 로그에 남긴다. 로그인 만료는 재시도로 안 풀리니 알린다.
+# 실패 분류 — 어떤 실패가 재시도를 부르는지 로그에 남긴다. 인증 실패는 재시도로 안 풀리니 알린다.
 if [ ! -s "$TARGET" ]; then
-  if grep -qiE 'failed to authenticate|oauth session expired|not logged in|invalid api key|please run /login' "$RUNOUT"; then
+  if [ "$TIMED_OUT" = 1 ]; then
+    say "실패 분류: timeout"
+  elif grep -qiE 'failed to authenticate|oauth session expired|not logged in|invalid api key|please run /login' "$RUNOUT"; then
     say "실패 분류: auth"
     alert auth "Claude 인증 실패($AUTH)로 $SKILL 실행 불가. \`claude setup-token\` 으로 새 토큰을 $TOKEN_FILE 에 넣거나 \`claude auth login\`"
   elif grep -qiE 'ENOTFOUND|could not connect|can.t reach' "$RUNOUT"; then
