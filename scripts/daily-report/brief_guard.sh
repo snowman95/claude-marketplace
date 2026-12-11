@@ -143,18 +143,32 @@ HINT="경로는 아래 값을 그대로 쓴다. find·Glob·Grep 으로 ~/Librar
 - 설정: $HOME/.config/atlassian/daily-report.toml"
 
 # -s: AC 전원일 때 시스템 절전도 막는다. -i 만으로는 12-10 실행 중 60분 잠들었다. 덮개 닫힘은 못 막는다.
-say "시작: $SKILL"
+# 무인 실행용 장기 토큰(claude setup-token). 로그인 세션은 만료일이 고정이라 11-19 하루를 통째로 잃었다.
+# 파일이 있으면 claude 실행 동안만 환경변수로 넘긴다(인자로 넘기면 ps 에 보인다). 600 이 아니면 쓰지 않는다.
+TOKEN_FILE="$HOME/.config/atlassian/claude-oauth-token"
+AUTH="로그인 세션"
+if [ -s "$TOKEN_FILE" ]; then
+  if [ "$(stat -f %Lp "$TOKEN_FILE")" = "600" ]; then
+    export CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' < "$TOKEN_FILE")"
+    AUTH="setup-token"
+  else
+    alert token-perm "토큰 파일 권한이 600 이 아니라 무시함 — chmod 600 $TOKEN_FILE"
+  fi
+fi
+
+say "시작: $SKILL (인증: $AUTH)"
 RUNOUT="$LOG/$MODE.last-run"
 caffeinate -is "$CLAUDE" -p "$SKILL" --append-system-prompt "$HINT" \
   --allowedTools "$ALLOW" --disallowedTools "$DENY" 2>&1 | tee "$RUNOUT"
 RC=${PIPESTATUS[0]}
+unset CLAUDE_CODE_OAUTH_TOKEN
 say "종료 rc=$RC · 파일 $([ -s "$TARGET" ] && echo 생성됨 || echo 없음)"
 
 # 실패 분류 — 어떤 실패가 재시도를 부르는지 로그에 남긴다. 로그인 만료는 재시도로 안 풀리니 알린다.
 if [ ! -s "$TARGET" ]; then
   if grep -qiE 'failed to authenticate|oauth session expired|not logged in|invalid api key|please run /login' "$RUNOUT"; then
     say "실패 분류: auth"
-    alert auth "Claude 로그인 만료로 $SKILL 실행 불가. \`claude setup-token\` 또는 \`claude auth login\` 필요"
+    alert auth "Claude 인증 실패($AUTH)로 $SKILL 실행 불가. \`claude setup-token\` 으로 새 토큰을 $TOKEN_FILE 에 넣거나 \`claude auth login\`"
   elif grep -qiE 'ENOTFOUND|could not connect|can.t reach' "$RUNOUT"; then
     say "실패 분류: network"
   elif grep -qiE 'went to sleep' "$RUNOUT"; then
